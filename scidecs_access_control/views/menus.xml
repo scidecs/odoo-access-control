@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_scidecs_access_control_root" name="Access Control" sequence="90"
+              web_icon="scidecs_access_control,static/description/icon.png"/>
+</odoo>
