@@ -1,0 +1,112 @@
+# -*- coding: utf-8 -*-
+"""Screens: menus, fields, buttons, tabs and the actions a view offers."""
+import re
+
+from odoo import api, models
+
+from .access_control_element import node_key, node_label
+from .compat import LIST_VIEW
+
+GROUP_BY = re.compile(r"group_by['\"]\s*:\s*\[?\s*['\"]([a-z0-9_]+)")
+FIELD_IN_DOMAIN = re.compile(r"\(\s*['\"]([a-z0-9_]+)")
+# Limit -> attributes the web client reads on the root of a view
+VIEW_FLAGS = {
+    "create": ("create",),
+    "write": ("edit",),
+    "unlink": ("delete",),
+    "copy": ("duplicate",),
+    "export": ("export_xlsx", "scidecs_no_export"),
+    "archive": ("scidecs_no_archive",),
+}
+
+
+class IrUiMenu(models.Model):
+    _inherit = "ir.ui.menu"
+
+    # Both methods are cached per user by Odoo, while a rule can depend on the selected company:
+    # filter a copy of the cached answer.
+    @api.model
+    def load_menus(self, debug):
+        menus = super().load_menus(debug)
+        hidden = self._scidecs_hidden_menus()
+        if not hidden:
+            return menus
+        kept = {key: dict(menu) for key, menu in menus.items()}
+        doomed = [menu_id for menu_id in hidden if menu_id in kept]
+        while doomed:
+            doomed.extend((kept.pop(doomed.pop(), None) or {}).get("children") or ())
+        # A folder whose entries are all hidden goes too
+        while True:
+            for menu in kept.values():
+                menu["children"] = [child for child in menu["children"] if child in kept]
+            empty = [key for key, menu in kept.items() if key != "root" and not menu["children"]
+                     and not menu["action_id" if "action_id" in menu else "action"] and menus[key]["children"]]
+            if not empty:
+                return kept
+            for key in empty:
+                del kept[key]
+
+    @api.model
+    def load_menus_root(self):
+        root = super().load_menus_root()
+        hidden = self._scidecs_hidden_menus()
+        if not hidden:
+            return root
+        return dict(root, children=[menu for menu in root["children"] if menu["id"] not in hidden],
+                    all_menu_ids=[menu_id for menu_id in root["all_menu_ids"] if menu_id not in hidden])
+
+    @api.model
+    def _scidecs_hidden_menus(self):
+        restrictions = self.env["access.control.rule"]._restrictions(use_cookie=True)
+        return restrictions["menus"] if restrictions else frozenset()
+
+
+class IrUiView(models.Model):
+    _inherit = "ir.ui.view"
+
+    def _postprocess_access_rights(self, tree):
+        restrictions = self.env["access.control.rule"]._restrictions()
+        if restrictions and tree.get("model_access_rights"):
+            self._scidecs_limit(tree, tree.get("model_access_rights"), restrictions, tree.tag)
+        return super()._postprocess_access_rights(tree)
+
+    @api.model
+    def _scidecs_limit(self, node, model, restrictions, view_type):
+        """Apply the limits to ``node`` and below; ``model`` follows lists and forms embedded in a field."""
+        if not isinstance(node.tag, str):  # comments
+            return
+        if node.tag != "field" and node.get("model_access_rights"):
+            model, view_type = node.get("model_access_rights"), node.tag
+            for limit in restrictions["limits"].get(model, ()):
+                for flag in VIEW_FLAGS[limit]:
+                    node.set(flag, "1" if flag.startswith("scidecs_") else "0")
+        hidden = restrictions["hidden"].get(model, ())
+        if node.tag == "field":
+            if node.get("name") in hidden:
+                self._scidecs_hide(node, view_type)
+            if node.get("name") in restrictions["readonly"].get(model, ()):
+                node.set("readonly", "1")
+                node.attrib.pop("force_save", None)
+        elif node.tag == "label" and node.get("for") in hidden:
+            self._scidecs_hide(node, view_type)
+        elif node.tag == "filter" and hidden:
+            used = set(GROUP_BY.findall(node.get("context") or "")) | set(FIELD_IN_DOMAIN.findall(node.get("domain") or ""))
+            if node.get("date"):
+                used.add(node.get("date"))
+            if used & set(hidden):
+                self._scidecs_hide(node, view_type)
+        else:
+            elements = restrictions["elements"].get(model)
+            key = elements and node_key(node)
+            if key and any(kind == key[0] and name == key[1] and (name or node_label(node) in labels)
+                           for kind, name, labels in elements):
+                self._scidecs_hide(node, view_type)
+        for child in node:
+            self._scidecs_limit(child, model, restrictions, view_type)
+
+    @api.model
+    def _scidecs_hide(self, node, view_type):
+        node.set("invisible", "1")
+        parent = node.getparent()
+        if view_type == LIST_VIEW and parent is not None and parent.tag == LIST_VIEW:
+            node.set("column_invisible", "1")

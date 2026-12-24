@@ -156,7 +156,14 @@ class ScidecsUsage(models.AbstractModel):
     @api.model
     def _stats(self):
         """Record counts for this app. Never names, amounts or other business data."""
-        return {}
+        return {
+            "rules": self._count("access.control.rule"),
+            "rules_active": self._count("access.control.rule", [("active", "=", True)]),
+            "rules_with_menus": self._count("access.control.rule", [("menu_ids", "!=", False)]),
+            "record_limits": self._count("access.control.rule.model"),
+            "field_limits": self._count_by("access.control.rule.field", "mode"),
+            "button_tab_limits": self._count("access.control.rule.element"),
+        }
 
     # ------------------------------------------------------------------ payload
     @api.model

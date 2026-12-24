@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <menuitem id="menu_scidecs_access_control_root" name="Access Control" sequence="90"
+    <menuitem id="menu_scidecs_access_control_root" name="Access Control" sequence="90" groups="base.group_system"
               web_icon="scidecs_access_control,static/description/icon.png"/>
+    <menuitem id="menu_access_control_rule" name="Rules" parent="menu_scidecs_access_control_root"
+              action="action_access_control_rule" sequence="10" groups="base.group_system"/>
+    <menuitem id="menu_access_control_preview" name="Check a User" parent="menu_scidecs_access_control_root"
+              action="action_access_control_preview" sequence="20" groups="base.group_system"/>
 </odoo>

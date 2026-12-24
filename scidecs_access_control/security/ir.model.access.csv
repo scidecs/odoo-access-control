@@ -1,2 +1,9 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 access_access_control_usage_settings,access.control.usage.settings,model_access_control_usage_settings,base.group_system,1,1,1,1
+access_access_control_rule,access.control.rule,model_access_control_rule,base.group_system,1,1,1,1
+access_access_control_rule_model,access.control.rule.model,model_access_control_rule_model,base.group_system,1,1,1,1
+access_access_control_rule_field,access.control.rule.field,model_access_control_rule_field,base.group_system,1,1,1,1
+access_access_control_rule_element,access.control.rule.element,model_access_control_rule_element,base.group_system,1,1,1,1
+access_access_control_element,access.control.element,model_access_control_element,base.group_system,1,1,1,1
+access_access_control_preview,access.control.preview,model_access_control_preview,base.group_system,1,1,1,1
+access_access_control_preview_line,access.control.preview.line,model_access_control_preview_line,base.group_system,1,1,1,1
