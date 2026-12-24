@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Screens: menus, fields, buttons, tabs and the actions a view offers."""
+import hashlib
 import re
 
 from odoo import api, models
@@ -18,6 +19,33 @@ VIEW_FLAGS = {
     "export": ("export_xlsx", "scidecs_no_export"),
     "archive": ("scidecs_no_archive",),
 }
+
+
+def _stable(value):
+    """The same text for the same limits, in every worker."""
+    if isinstance(value, dict):
+        return "{%s}" % ",".join(sorted("%s:%s" % (_stable(key), _stable(item)) for key, item in value.items()))
+    if isinstance(value, (set, frozenset)):
+        return "{%s}" % ",".join(sorted(_stable(item) for item in value))
+    if isinstance(value, (list, tuple)):
+        return "(%s)" % ",".join(_stable(item) for item in value)
+    return repr(value)
+
+
+class IrHttp(models.AbstractModel):
+    _inherit = "ir.http"
+
+    # From Odoo 19 the browser keeps views and menus on disk and shows those before asking the server.
+    # They are kept per ``registry_hash``: change it with the limits, so nobody sees an old screen first.
+    def session_info(self):
+        info = super().session_info()
+        Rule = self.env["access.control.rule"]
+        restrictions = Rule._restrictions(use_cookie=True)
+        paused = Rule._paused()
+        if info.get("registry_hash") and (restrictions or paused):
+            text = "%s|%s|%s" % (info["registry_hash"], bool(paused), _stable(restrictions))
+            info["registry_hash"] = hashlib.sha256(text.encode()).hexdigest()
+        return info
 
 
 class IrUiMenu(models.Model):

@@ -8,7 +8,7 @@ from odoo.http import request
 from odoo.tools import frozendict
 
 from .compat import (
-    ANY, LIST_VIEW, USER_GROUPS_FIELD, clear_caches, direct_call, ormcache, payload_names, sql_constraints, user_group_ids)
+    LIST_VIEW, USER_GROUPS_FIELD, clear_caches, direct_call, ormcache, payload_names, sql_constraints, user_group_ids)
 from .scidecs_usage import MODULE, config_param, set_config_param
 
 PAUSED = MODULE + ".paused"
@@ -78,16 +78,16 @@ class AccessControlRule(models.Model):
         for rule in self:
             parts = []
             if rule.model_line_ids:
-                parts.append(self.env._("%s record types", len(rule.model_line_ids)))
+                parts.append(self.env._("Records: %s", len(rule.model_line_ids)))
             if rule.field_line_ids:
-                parts.append(self.env._("%s fields", len(rule.field_line_ids)))
+                parts.append(self.env._("Fields: %s", len(rule.field_line_ids)))
             if rule.element_line_ids:
-                parts.append(self.env._("%s buttons and tabs", len(rule.element_line_ids)))
+                parts.append(self.env._("Buttons and tabs: %s", len(rule.element_line_ids)))
             if rule.menu_ids:
-                parts.append(self.env._("%s menus", len(rule.menu_ids)))
+                parts.append(self.env._("Menus: %s", len(rule.menu_ids)))
             rule.summary = ", ".join(parts) or self.env._("Nothing yet")
 
-    @api.depends("group_ids", "user_ids", "except_group_ids", "except_user_ids", "include_admins")
+    @api.depends("group_ids", "user_ids", "except_group_ids", "except_user_ids", "include_admins", "company_ids")
     def _compute_affected_count(self):
         for rule in self:
             rule.affected_count = len(rule._affected_users())
@@ -188,6 +188,8 @@ class AccessControlRule(models.Model):
             return self.env["res.users"]
         found = self.env["res.users"].sudo().search([
             ("id", "!=", SUPERUSER_ID), "|", ("id", "in", users), (USER_GROUPS_FIELD, "in", groups)])
+        if rule.company_ids:
+            found = found.filtered(lambda user: user.company_ids & rule.company_ids._origin)
         found -= rule.except_user_ids._origin
         if rule.except_group_ids:
             found -= found.filtered_domain([(USER_GROUPS_FIELD, "in", rule.except_group_ids._origin.ids)])
@@ -291,7 +293,7 @@ class AccessControlRule(models.Model):
         if not self._is_limited(records._name, "copy"):
             return
         call = direct_call()
-        if call and (call[1] == ANY or (call[1] == "copy" and call[0] == records._name)):
+        if call and call[1] == "copy" and call[0] == records._name:
             raise self._error(records._name, self.env._("You can't duplicate records of \"%(model)s\"."))
 
     @api.model
@@ -319,13 +321,12 @@ class AccessControlRule(models.Model):
         model, method, payload = call
         if archiving and method in ARCHIVE_METHODS and model == name:
             raise self._archive_error(name)
-        if method != ANY:
-            if method not in WRITE_METHODS:
-                return
-            # Values Odoo computes while saving are fine: only what the caller sent counts.
-            sent = payload_names(payload, with_strings=method in IMPORT_METHODS)
-            touched &= sent
-            archiving = archiving and active in sent
+        if method not in WRITE_METHODS:
+            return
+        # Values Odoo computes while saving are fine: only what the caller sent counts.
+        sent = payload_names(payload, with_strings=method in IMPORT_METHODS)
+        touched &= sent
+        archiving = archiving and active in sent
         if archiving:
             raise self._archive_error(name)
         if touched:
@@ -477,7 +478,7 @@ class AccessControlRuleModel(models.Model):
         self.ensure_one()
         return [name for flag, name in MODEL_LIMITS.items() if self[flag]]
 
-    @api.constrains(*MODEL_LIMITS)
+    @api.constrains("model_id", *MODEL_LIMITS)
     def _check_something(self):
         for line in self:
             if not line._limits():

@@ -99,6 +99,8 @@ class TestAccessControl(AccessControlMixin, TransactionCase):
         self.assertFalse(self._can(self.partner.with_user(self.free), "unlink"))
         self.assertEqual(rule._affected_users(), self.boss | self.free)
         self.assertEqual(rule.affected_count, 2)
+        rule.company_ids = self.env["res.company"].create({"name": "Nobody works here"})
+        self.assertFalse(rule.affected_count)
 
     def test_cache_follows_every_change(self):
         partner = self.partner.with_user(self.limited)
@@ -307,7 +309,7 @@ class TestAccessControl(AccessControlMixin, TransactionCase):
             with form.field_line_ids.new() as line:
                 line.model_id = self.partner_model
                 line.field_id = self.env["ir.model.fields"]._get("res.partner", "phone")
-        self.assertEqual(form.save().summary, "1 fields, 1 buttons and tabs")
+        self.assertEqual(form.save().summary, "Fields: 1, Buttons and tabs: 1")
 
     # ------------------------------------------------------------------ menus
     def test_menus(self):

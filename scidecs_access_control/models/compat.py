@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
 """Small shims so one code base installs on Odoo 18, 19 and 20."""
+import contextvars
+import functools
+
 from odoo import api, models, release
 from odoo.http import request
+from odoo.service import model as service_model
 
 ODOO_MAJOR = int(str(release.version_info[0]).split("~")[-1].split(".")[0])
 
@@ -52,34 +56,45 @@ def clear_caches(env):
         env.registry.clear_cache()
 
 
-# ``method`` of an XML-RPC call: the body was already consumed, so the caller must assume the worst.
-ANY = "*"
+# XML-RPC and /jsonrpc calls run detached from the web request, so nothing there tells which method a
+# client asked for. Odoo sends them all through ``execute_cr``: remember the call while it runs.
+_external_call = contextvars.ContextVar("scidecs_access_control_call", default=None)
+
+
+def _remember_external_calls():
+    execute_cr = service_model.execute_cr
+    if hasattr(execute_cr, "_scidecs_access_control"):
+        return
+
+    @functools.wraps(execute_cr)
+    def wrapper(cr, uid, obj, method, *args, **kw):
+        token = _external_call.set((obj, method, [args, kw]))
+        try:
+            return execute_cr(cr, uid, obj, method, *args, **kw)
+        finally:
+            _external_call.reset(token)
+    wrapper._scidecs_access_control = True
+    service_model.execute_cr = wrapper
+
+
+_remember_external_calls()
 
 
 def direct_call():
     """The ORM call a user or an API client asked for: ``(model, method, payload)``.
 
-    ``None`` outside a request (cron, shell) and in ordinary web routes, where Odoo's own code decides
-    what to write.
+    ``None`` when nobody asked for one (cron, shell) and in ordinary web routes, where Odoo's own code
+    decides what to write.
     """
-    if not request:
-        return None
+    external = _external_call.get()
+    if external or not request:
+        return external
     path = request.httprequest.path
     params = request.params or {}
     if path.startswith(("/web/dataset/call_kw", "/web/dataset/call_button")):
         return params.get("model"), params.get("method"), [params.get("args"), params.get("kwargs")]
     if path.startswith("/json/2/"):
-        parts = path.split("/")
-        if len(parts) >= 5:
-            return parts[3], parts[4], dict(params)
-        return ANY, ANY, None
-    if path.startswith("/jsonrpc"):
-        args = params.get("args") or []
-        if params.get("service") != "object" or len(args) < 5:
-            return None
-        return args[3], args[4], list(args[5:])
-    if path.startswith("/xmlrpc"):
-        return ANY, ANY, None
+        return params.get("__model__"), params.get("__method__"), dict(params)
     return None
 
 

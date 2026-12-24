@@ -62,7 +62,9 @@ counts as all the user's companies.
 - Don't make a required field without a default read-only or hidden for people who create records. The rule warns you.
 - A tab without a technical name is matched by its label. After adding a language, open the rule and choose the record
   type again so the new label is learned.
-- Report (PDF) contents, dashboards and Enterprise spreadsheets are not changed.
+- Report (PDF) contents, dashboards, Enterprise spreadsheets and the *Download (vCard)* action on contacts are not changed:
+  they can still show a hidden field.
+- *Merge* on contacts removes the duplicates with Odoo's own full rights, as it does for people without delete rights.
 - Limits on one record type don't follow to related ones: to block contacts reached from users, limit contacts.
 
 ## Development
