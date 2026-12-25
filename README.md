@@ -64,8 +64,9 @@ counts as all the user's companies.
   type again so the new label is learned.
 - Report (PDF) contents, dashboards, Enterprise spreadsheets and the *Download (vCard)* action on contacts are not changed:
   they can still show a hidden field.
-- *Merge* on contacts removes the duplicates with Odoo's own full rights, as it does for people without delete rights.
-- Limits on one record type don't follow to related ones: to block contacts reached from users, limit contacts.
+- *Merge* on contacts can't be hidden with a rule and removes the duplicates with Odoo's own full rights, as it does for people without delete rights.
+- Limits on one record type don't follow to related ones: to block contacts reached from users, limit contacts. An
+  opportunity has its own *Email* field, so hide it there too if you hide it on contacts.
 
 ## Development
 
@@ -73,6 +74,9 @@ counts as all the user's companies.
 XML-RPC, JSON-RPC and `/json/2` requests that go around the screens.
 
 ## Usage reporting and update alerts
+
+After an install or upgrade from Apps, an administrator is asked once for an email or phone number for update alerts and
+set-up help. *Skip* sends no contact details and is not asked again.
 
 The app checks once a day for updates and critical fixes and shows them in *Access Control > Updates & Alerts*. The daily report
 contains an install ID, the Odoo address, company names and country, Odoo and app versions, user counts,
