@@ -7,7 +7,7 @@ from odoo import http
 from odoo.tests import HttpCase, tagged
 from odoo.tools import mute_logger
 
-from ..models.compat import ODOO_MAJOR
+from ..models.compat import LIST_VIEW, ODOO_MAJOR
 from .common import AccessControlMixin
 
 
@@ -128,44 +128,40 @@ class TestAccessControlHttp(AccessControlMixin, HttpCase):
             self.assertIn("Access Control", response.json()["error"]["data"]["message"])
         self.assertTrue(self.xmlrpc_object.execute_kw(db, uid, password, "res.partner", "write", [ids, {"name": "ok"}]))
 
-    def test_json2(self):
-        if ODOO_MAJOR < 19:
-            self.skipTest("/json/2 exists from Odoo 19")
-        self._rule(["no_unlink", "no_copy"], {"phone": "readonly"})
-        self.authenticate("access_limited", "access_limited")
-        # Accepted by Odoo in place of an API key for a signed-in user
-        headers = {"Content-Type": "application/json", "Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate",
-                   "Sec-Fetch-Site": "none", "Sec-Fetch-User": "?1"}
-        for method, body in (("unlink", {}), ("copy", {}), ("write", {"vals": {"phone": "9"}})):
-            with mute_logger("odoo.http"):
-                response = self.url_open("/json/2/res.partner/%s" % method, headers=headers,
-                                         data=json.dumps(dict(body, ids=self.partner.ids)))
-            self.assertEqual(response.status_code, 403, response.text[:200])
-            self.assertIn("Access Control", response.text)
-        self.assertTrue(self.partner.exists())
+    if ODOO_MAJOR >= 19:  # /json/2 and views stored in the browser are new in 19
+        def test_json2(self):
+            self._rule(["no_unlink", "no_copy"], {"phone": "readonly"})
+            self.authenticate("access_limited", "access_limited")
+            # Accepted by Odoo in place of an API key for a signed-in user
+            headers = {"Content-Type": "application/json", "Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate",
+                       "Sec-Fetch-Site": "none", "Sec-Fetch-User": "?1"}
+            for method, body in (("unlink", {}), ("copy", {}), ("write", {"vals": {"phone": "9"}})):
+                with mute_logger("odoo.http"):
+                    response = self.url_open("/json/2/res.partner/%s" % method, headers=headers,
+                                             data=json.dumps(dict(body, ids=self.partner.ids)))
+                self.assertEqual(response.status_code, 403, response.text[:200])
+                self.assertIn("Access Control", response.text)
+            self.assertTrue(self.partner.exists())
 
-    def test_browser_cache_follows_limits(self):
-        """From Odoo 19 the browser shows stored views first, unless this value changed."""
-        if ODOO_MAJOR < 19:
-            self.skipTest("Views are stored in the browser from Odoo 19")
-
-        def version(login):
-            self.authenticate(login, login)
-            return self.url_open("/web/session/get_session_info", headers={"Content-Type": "application/json"},
-                                 data=json.dumps({"params": {}})).json()["result"]["registry_hash"]
-        before, free = version("access_limited"), version("access_free")
-        rule = self._rule(["no_unlink"])
-        limited = version("access_limited")
-        self.assertNotEqual(limited, before)
-        self.assertEqual(version("access_limited"), limited)
-        self.assertEqual(version("access_free"), free)
-        rule.model_line_ids.no_create = True
-        self.assertNotIn(version("access_limited"), (before, limited))
-        self.Rule.action_pause_all()
-        self.assertNotEqual(version("access_free"), free)
-        self.Rule.action_resume_all()
-        rule.active = False
-        self.assertEqual(version("access_limited"), before)
+        def test_browser_cache_follows_limits(self):
+            """From Odoo 19 the browser shows stored views first, unless this value changed."""
+            def version(login):
+                self.authenticate(login, login)
+                return self.url_open("/web/session/get_session_info", headers={"Content-Type": "application/json"},
+                                     data=json.dumps({"params": {}})).json()["result"]["registry_hash"]
+            before, free = version("access_limited"), version("access_free")
+            rule = self._rule(["no_unlink"])
+            limited = version("access_limited")
+            self.assertNotEqual(limited, before)
+            self.assertEqual(version("access_limited"), limited)
+            self.assertEqual(version("access_free"), free)
+            rule.model_line_ids.no_create = True
+            self.assertNotIn(version("access_limited"), (before, limited))
+            self.Rule.action_pause_all()
+            self.assertNotEqual(version("access_free"), free)
+            self.Rule.action_resume_all()
+            rule.active = False
+            self.assertEqual(version("access_limited"), before)
 
     def test_company_menu_choice_applies_to_menus(self):
         root = self.env["ir.ui.menu"].create({"name": "Access Root", "action": "ir.actions.act_window,%d" % self.env.ref(
@@ -177,3 +173,46 @@ class TestAccessControlHttp(AccessControlMixin, HttpCase):
             self.opener.cookies.set("cids", str(company.id))
             response = self.url_open(url)
             self.assertEqual(str(root.id) in response.json(), visible)
+
+    def test_actions_menu_in_browser(self):
+        """Tick a contact in a real browser and read the Actions menu."""
+        action = self.env["ir.actions.act_window"].create({
+            "name": "Access contacts", "res_model": "res.partner", "view_mode": "%s,form" % LIST_VIEW,
+            "domain": [("id", "in", self.partner.ids)]})
+        # Always there, so the menu opens for the limited user too
+        self.env["ir.actions.server"].create({
+            "name": "Access marker", "model_id": self.partner_model.id, "state": "code", "code": "pass",
+            "binding_model_id": self.partner_model.id, "binding_view_types": "%s,form" % LIST_VIEW})
+        url = "/odoo/action-%d" % action.id if ODOO_MAJOR >= 18 else "/web#action=%d&view_type=list" % action.id
+        code = """
+            (async () => {
+                const until = async (find) => {
+                    for (let i = 0; i < 100; i++) {
+                        const found = find();
+                        if (found) { return found; }
+                        await new Promise((done) => setTimeout(done, 100));
+                    }
+                    throw new Error("Not found: " + find);
+                };
+                const row = await until(() => document.querySelector(".o_data_row"));
+                const create = Boolean(document.querySelector(".o_list_button_add"));
+                (row.querySelector(".o_list_record_selector input")).click();
+                await until(() => document.querySelector(".o_list_selection_box, .o_selection_box"));
+                [...(await until(() => document.querySelector(".o_cp_action_menus"))).querySelectorAll("button")].pop().click();
+                const read = () => [...document.querySelectorAll(".o-dropdown-item, .dropdown-item")].map(
+                    (e) => e.textContent.trim());
+                await until(() => read().includes("Access marker"));
+                const labels = read();
+                const wrong = ["Export", "Archive", "Unarchive", "Duplicate", "Delete"].filter(
+                    (label) => labels.includes(label) !== %s);
+                if (wrong.length || create !== %s) {
+                    throw new Error("Wrong: " + wrong + "; New button: " + create + "; menu: " + labels);
+                }
+                console.log("test successful");
+            })().catch((error) => console.error(error.message));
+        """
+        self._rule(["no_create", "no_unlink", "no_copy", "no_archive", "no_export"])
+        ready = "Boolean(document.querySelector('.o_data_row'))"
+        for login, shown in (("access_free", "true"), ("access_limited", "false")):
+            with self.subTest(login=login):
+                self.browser_js(url, code % (shown, shown), ready, login=login)

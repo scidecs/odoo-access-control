@@ -86,6 +86,12 @@ class TestAccessControl(AccessControlMixin, TransactionCase):
         cron.with_user(cron.user_id).ir_actions_server_id.run()
         self.assertEqual(self.partner.phone, "from cron")
 
+    def test_scheduled_job_repeats(self):
+        """Until Odoo 17 a job stops after ``numbercall`` runs: -1 means never."""
+        cron = self.env.ref("scidecs_access_control.cron_scidecs_usage")
+        self.assertTrue(cron.active)
+        self.assertEqual(cron.numbercall if "numbercall" in cron._fields else -1, -1)
+
     # ------------------------------------------------------------------ targeting
     def test_except_and_user_targets(self):
         rule = self._rule(["no_unlink"], except_group_ids=[Command.set(self.boss_group.ids)])
