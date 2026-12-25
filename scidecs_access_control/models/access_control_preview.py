@@ -89,7 +89,7 @@ class AccessControlPreviewLine(models.TransientModel):
     effect = fields.Char(string="Limit")
     enforced = fields.Selection([
         ("server", "Server: screens and API"),
-        ("server_direct", "Server: direct edits, import and API"),
+        ("server_direct", "Server: edits, import and API"),
         ("screen_export", "Screens and export only"),
         ("screen", "Screens only"),
     ], string="Where It Holds")
