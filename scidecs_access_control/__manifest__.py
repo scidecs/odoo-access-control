@@ -7,7 +7,7 @@ Access Control Lite
 ===================
 Hide menus, fields and buttons per user or role. Free, for Odoo 17, 18, 19 and 20, Community and Enterprise.
 """,
-    "version": "17.0.1.0.0",
+    "version": "17.0.1.0.1",
     "category": "Extra Tools",
     "author": "Scidecs",
     "maintainer": "Scidecs",
