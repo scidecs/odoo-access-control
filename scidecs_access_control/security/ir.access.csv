@@ -1,0 +1,9 @@
+id,name,model_id,group_id/id,operation,domain
+access_access_control_usage_settings,access.control.usage.settings,access.control.usage.settings,base.group_system,crud,
+access_access_control_rule,access.control.rule,access.control.rule,base.group_system,crud,
+access_access_control_rule_model,access.control.rule.model,access.control.rule.model,base.group_system,crud,
+access_access_control_rule_field,access.control.rule.field,access.control.rule.field,base.group_system,crud,
+access_access_control_rule_element,access.control.rule.element,access.control.rule.element,base.group_system,crud,
+access_access_control_element,access.control.element,access.control.element,base.group_system,crud,
+access_access_control_preview,access.control.preview,access.control.preview,base.group_system,crud,
+access_access_control_preview_line,access.control.preview.line,access.control.preview.line,base.group_system,crud,
