@@ -116,7 +116,7 @@ class IrUiView(models.Model):
                 node.set("readonly", "1")
                 node.attrib.pop("force_save", None)
         elif node.tag == "label" and node.get("for") in hidden:
-            self._scidecs_hide(node, view_type)
+            self._scidecs_hide_label(node, view_type)
         elif node.tag == "filter" and hidden:
             used = set(GROUP_BY.findall(node.get("context") or "")) | set(FIELD_IN_DOMAIN.findall(node.get("domain") or ""))
             if node.get("date"):
@@ -131,6 +131,20 @@ class IrUiView(models.Model):
                 self._scidecs_hide(node, view_type)
         for child in node:
             self._scidecs_limit(child, model, restrictions, view_type)
+
+    @api.model
+    def _scidecs_hide_label(self, label, view_type):
+        """Hide a label. If its field sits in a ``<div>`` beside it, that box stays and needs the label's cell:
+        leave the cell empty, or the box would slip under it and every label below would shift."""
+        box = next((node for node in label.itersiblings() if isinstance(node.tag, str)), None)
+        if box is None or box.tag != "div" or label.get("for") not in [node.get("name") for node in box.iter("field")]:
+            return self._scidecs_hide(label, view_type)
+        for child in list(label):
+            label.remove(child)
+        label.tag, label.text = "span", None
+        for name in list(label.attrib):
+            if name not in ("invisible", "__groups_key__"):
+                del label.attrib[name]
 
     @api.model
     def _scidecs_hide(self, node, view_type):
