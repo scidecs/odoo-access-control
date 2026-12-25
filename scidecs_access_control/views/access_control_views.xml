@@ -12,12 +12,12 @@
                             class="btn-warning" icon="fa-play"/>
                 </header>
                 <field name="sequence" widget="handle"/>
-                <field name="name"/>
+                <field name="name" width="235px"/>
                 <field name="group_ids" widget="many2many_tags"/>
                 <field name="user_ids" widget="many2many_tags"/>
                 <field name="company_ids" widget="many2many_tags" groups="base.group_multi_company" optional="show"/>
-                <field name="summary"/>
-                <field name="affected_count" width="130px"/>
+                <field name="summary" width="340px"/>
+                <field name="affected_count" width="115px"/>
                 <field name="active" widget="boolean_toggle"/>
             </list>
         </field>
@@ -50,13 +50,13 @@
                             <field name="user_ids" widget="many2many_tags" options="{'no_create': True}"/>
                             <field name="company_ids" widget="many2many_tags" options="{'no_create': True}"
                                    groups="base.group_multi_company" placeholder="All companies"/>
+                            <field name="active" widget="boolean_toggle"/>
                         </group>
                         <group string="Except">
-                            <field name="except_group_ids" widget="many2many_tags" options="{'no_create': True}"
+                            <field name="except_group_ids" string="Groups" widget="many2many_tags" options="{'no_create': True}"
                                    placeholder="e.g. Sales / Administrator"/>
-                            <field name="except_user_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                            <field name="except_user_ids" string="Users" widget="many2many_tags" options="{'no_create': True}"/>
                             <field name="include_admins"/>
-                            <field name="active" widget="boolean_toggle"/>
                         </group>
                     </group>
                     <notebook>
@@ -163,10 +163,10 @@
                     <div class="alert alert-info" role="status" invisible="not message"><field name="message" nolabel="1"/></div>
                     <field name="line_ids" nolabel="1" readonly="1" invisible="not user_id or message">
                         <list create="0" delete="0" edit="0">
-                            <field name="kind"/>
+                            <field name="kind" width="80px"/>
                             <field name="target"/>
-                            <field name="effect"/>
-                            <field name="enforced"/>
+                            <field name="effect" width="110px"/>
+                            <field name="enforced" width="225px"/>
                             <field name="rule_id"/>
                             <field name="reason"/>
                         </list>
