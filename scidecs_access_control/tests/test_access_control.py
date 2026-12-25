@@ -240,6 +240,25 @@ class TestAccessControl(AccessControlMixin, TransactionCase):
         self.assertFalse(untouched.xpath("//field[@name='email'][@invisible='1']"))
         self.assertTrue(self.env["res.partner"].with_user(self.free).fields_get(["email"])["email"]["searchable"])
 
+    def test_hidden_label_keeps_its_cell(self):
+        """The box beside a hidden label stays, so the label's cell must too, or the labels below would shift."""
+        self._rule(fields={"phone": "hide"})
+        view = self.env["ir.ui.view"].create({"name": "box", "model": "res.partner", "type": "form", "arch": """
+            <form><group>
+                <label for="phone" string="Call" invisible="not active"/><div><field name="phone"/><field name="active"/></div>
+                <label for="phone"/><field name="phone" nolabel="1"/>
+                <label for="website"/><div><field name="website"/></div>
+            </group></form>"""})
+
+        def cells(user):
+            arch = etree.fromstring(self.env["res.partner"].with_user(user).get_view(view.id, "form")["arch"])
+            return [(node.tag, node.get("for"), node.get("string"), node.get("invisible")) for node in arch.xpath("//group/*")
+                    if node.tag != "field"]
+        self.assertEqual(cells(self.limited), [
+            ("span", None, None, "not active"), ("div", None, None, None), ("label", "phone", None, "1"),
+            ("label", "website", None, None), ("div", None, None, None)])
+        self.assertEqual(cells(self.free)[0], ("label", "phone", "Call", "not active"))
+
     def test_hidden_field_leaves_filters(self):
         self._rule(fields={"parent_id": "hide", "user_id": "hide"})
         search = self._arch(self.limited, "search")
